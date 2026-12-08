@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; connect-src 'self' https://ntfy.sh; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="T500">
+<meta name="theme-color" content="#101418">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icona-180.png">
+<link rel="stylesheet" href="stile.css">
+<title>T500 Approva</title>
+</head>
+<body>
+<main>
+  <h1>T500 Approva</h1>
+  <p id="stato" class="stato">Avvio…</p>
+
+  <section id="s-richiesta" hidden>
+    <h2 id="r-titolo"></h2>
+    <p id="r-dettagli"></p>
+    <button id="b-approva" class="primario">Approva con Face ID</button>
+    <button id="b-ignora">Ignora</button>
+  </section>
+
+  <section id="s-attesa" hidden>
+    <p>Nessuna richiesta in attesa.</p>
+    <button id="b-cerca">Cerca richieste</button>
+  </section>
+
+  <section id="s-safari" hidden>
+    <h2>Abbinamento: passo intermedio</h2>
+    <p>Questa pagina è aperta in Safari. Copia i dati, poi apri <b>T500</b> dalla schermata Home e incollali lì.</p>
+    <button id="b-copia" class="primario">Copia i dati di abbinamento</button>
+    <p class="nota">Se l'applicazione non è ancora sulla schermata Home: Condividi → «Aggiungi alla schermata Home».</p>
+  </section>
+
+  <section id="s-abbina" hidden>
+    <h2>Abbinamento con il T500</h2>
+    <p>Inquadra il codice QR mostrato dal T500, copia i dati dalla pagina che si apre e incollali qui.</p>
+    <textarea id="t-codice" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dati di abbinamento"></textarea>
+    <button id="b-incolla">Incolla dagli appunti</button>
+    <ol class="passi">
+      <li><button id="b-p1">1. Verifica i dati</button></li>
+      <li><button id="b-p2" disabled>2. Crea la passkey «disco»</button></li>
+      <li><button id="b-p3" disabled>3. Crea la passkey «root»</button></li>
+      <li><button id="b-p4" disabled>4. Attiva le notifiche</button></li>
+      <li><button id="b-p5" disabled>5. Deriva la quota e invia al T500</button></li>
+    </ol>
+  </section>
+
+  <details id="s-strumenti">
+    <summary>Strumenti</summary>
+    <p id="info" class="nota"></p>
+    <button id="b-prova">Prova tecnica</button>
+    <button id="b-prova2" hidden>Completa la prova (dopo la notifica)</button>
+    <button id="b-notifiche">Rinnova l'iscrizione alle notifiche</button>
+    <button id="b-azzera" class="pericolo">Cancella l'abbinamento da questo iPhone</button>
+  </details>
+  <pre id="diario" aria-live="polite"></pre>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

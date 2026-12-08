@@ -1,0 +1,21 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #101418; color: #e8edf2; font: 17px/1.45 -apple-system, system-ui, sans-serif;
+       padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
+main { max-width: 34rem; margin: 0 auto; padding: 12px 0 32px; }
+h1 { font-size: 1.5rem; margin: 12px 0 4px; }
+h2 { font-size: 1.2rem; margin: 20px 0 6px; }
+.stato { color: #9fb0c0; margin: 0 0 12px; }
+.nota { color: #9fb0c0; font-size: .9rem; }
+button { display: block; width: 100%; margin: 10px 0; padding: 14px; font: inherit; color: #e8edf2; background: #26303a;
+         border: 1px solid #3a4856; border-radius: 12px; }
+button.primario { background: #1f7a72; border-color: #4fd1c5; font-weight: 600; }
+button.pericolo { border-color: #a34a4a; color: #f0b0b0; }
+button:disabled { opacity: .45; }
+textarea { width: 100%; font: 13px ui-monospace, monospace; background: #0b0e11; color: #e8edf2; border: 1px solid #3a4856;
+           border-radius: 8px; padding: 8px; }
+ol.passi { list-style: none; padding: 0; margin: 0; }
+details { margin-top: 28px; border-top: 1px solid #26303a; padding-top: 8px; }
+summary { color: #9fb0c0; }
+pre { white-space: pre-wrap; word-break: break-word; font: 12px ui-monospace, monospace; color: #9fb0c0; margin-top: 16px; }
+section[hidden] { display: none; }
