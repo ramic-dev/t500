@@ -108,8 +108,8 @@ async function approva() {
 // ---- notifiche ----
 async function iscrivi(chiave) {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) throw new Error('Web Push non disponibile: aprire l\'applicazione dalla schermata Home');
+  if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') throw new Error('permesso di notifica negato');
   const reg = await navigator.serviceWorker.ready;
-  if (await Notification.requestPermission() !== 'granted') throw new Error('permesso di notifica negato');
   const v = deb64u(chiave); let s = await reg.pushManager.getSubscription();
   if (s && !(s.options.applicationServerKey && uguali(new Uint8Array(s.options.applicationServerKey), v))) { await s.unsubscribe(); s = null; }
   if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: v });
@@ -171,10 +171,10 @@ function collega_passi() {
 async function prova() {
   const r = { v: 1, ua: navigator.userAgent, standalone: standalone(), host: location.hostname, app: new URL('./', location.href).href, errori: [] };
   const codice = b64u(crypto.getRandomValues(new Uint8Array(9))).replace(/[-_]/g, 'x').toLowerCase();
+  try { r.sub = await iscrivi(VAPID_PROVA); } catch (e) { r.errori.push('notifiche: ' + e.message); }
   try { const c = await crea('T500 prova', true); r.create_prf = c.prf || null; localStorage.setItem('t500prova', c.id);
         const a = await prf(c.id, 'prova'), b = await prf(c.id, 'prova'), d = await prf(c.id, 'altra'); r.prf_stabile = uguali(a, b); r.prf_distinto = !uguali(a, d); r.prf_len = a.length; }
   catch (e) { r.errori.push('passkey: ' + e.message); }
-  try { r.sub = await iscrivi(VAPID_PROVA); } catch (e) { r.errori.push('notifiche: ' + e.message); }
   try { await pubblica('t500prova-' + codice, TE.encode(JSON.stringify(r))); r.relay = true; } catch (e) { r.errori.push('relay: ' + e.message); }
   localStorage.setItem('t500provacod', codice);
   diario('PROVA TECNICA\nstandalone: ' + r.standalone + '\nPRF stabile: ' + r.prf_stabile + ', distinto per sale: ' + r.prf_distinto + '\nnotifiche: ' + (r.sub ? 'iscritto' : 'NO') + '\nrelay: ' + (r.relay ? 'ok' : 'NO') +
