@@ -1,9 +1,9 @@
 // T500 Approva - service worker. Nessun dato segreto passa di qui: mostra la notifica e apre l'applicazione.
 // La pagina e servita rete-prima con copia locale di riserva (disponibilita se l'host non risponde).
-const COPIA = 't500-v1';
+const COPIA = 't500-v2';   // fase 23: op F
 const FILE = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icona-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(COPIA).then(c => c.addAll(FILE)).catch(() => {})); self.skipWaiting(); });
-self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('t500-') && k !== COPIA).map(k => caches.delete(k)))).catch(() => {}).then(() => self.clients.claim())));   // fase 23: via le copie vecchie
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== self.location.origin) return;

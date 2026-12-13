@@ -3,6 +3,10 @@
 //   richiesta = b64url(M || firma),  M = "T5A1" | op | dev(8) | nonce(16) | scadenza(8, BE) | [epk(65) se op = 'L']
 //   op 'L' (sblocco disco): K_i = HKDF(PRF della passkey "disco"); risposta = nonce | e_pub | iv | AES-256-GCM(K_i)
 //   op 'S' (su -): asserzione WebAuthn della passkey "root" su challenge = SHA-256(M)
+// Fase 23 (docs/23-aggiornamento-unico.md): op 'F' (firma di un aggiornamento, chiave iPhone della custodia A), SOLO righe aggiunte:
+//   M = "T5A1" | 'F' | dev(8) | nonce(16) | scadenza(8, BE) | epk(65) | modo(1) | len(1) | testo(len <= 96), firmata con la chiave S
+//   K_f = HKDF(PRF della passkey "disco" con sale 't500-firma-v1|' + dev, "", "t500-custodia-share-v1")
+//   risposta = nonce | e_pub | iv | AES-256-GCM(K_f) [modo 1: | asserzione della passkey "root" su SHA-256("t500-kf-conferma-v1" | M | K_f)]
 // Una notifica non autorizza nulla: servono il tocco su "Approva" e la verifica utente della passkey.
 'use strict';
 const RELAY = 'https://ntfy.sh';
@@ -30,10 +34,20 @@ const salva = c => localStorage.setItem('t500cfg', JSON.stringify(c));
 function analizza(testo) {
   const b = deb64u(testo);
   if (b.length < 37 + 64 || TD.decode(b.slice(0, 4)) !== 'T5A1') throw new Error('formato non riconosciuto');
+  if (b[4] === 0x46) return analizzaF(b);
   const op = String.fromCharCode(b[4]); const ml = op === 'L' ? 37 + 65 : op === 'S' ? 37 : -1;
   if (ml < 0 || b.length !== ml + 64) throw new Error('lunghezza non valida');
   const v = new DataView(b.buffer, b.byteOffset + 29, 8);
   return { op, dev: b.slice(5, 13), nonce: b.slice(13, 29), scad: Number(v.getBigUint64(0)), epk: op === 'L' ? b.slice(37, 102) : null, M: b.slice(0, ml), firma: b.slice(ml) };
+}
+function analizzaF(b) {
+  if (b.length < 37 + 65 + 2 + 64) throw new Error('lunghezza non valida');
+  const modo = b[102], tl = b[103], ml = 104 + tl;
+  if ((modo !== 0 && modo !== 1) || tl < 1 || tl > 96 || b.length !== ml + 64) throw new Error('lunghezza non valida');
+  const testo = new TextDecoder('utf-8', { fatal: true }).decode(b.slice(104, ml));
+  if (/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(testo)) throw new Error('testo non ammesso');
+  const v = new DataView(b.buffer, b.byteOffset + 29, 8);
+  return { op: 'F', dev: b.slice(5, 13), nonce: b.slice(13, 29), scad: Number(v.getBigUint64(0)), epk: b.slice(37, 102), modo, testo, M: b.slice(0, ml), firma: b.slice(ml) };
 }
 async function autentica(r, c) {
   if (esa(r.dev) !== c.dev) throw new Error('richiesta di un altro dispositivo');
@@ -52,6 +66,7 @@ async function proponi(testo, origine) {
   attuale = r;
   $('r-titolo').textContent = r.op === 'L' ? 'Sblocco del disco' : 'Accesso amministratore (su -)';
   $('r-dettagli').textContent = c.nome + ' · richiesta firmata dal T500 · scade alle ' + new Date(r.scad * 1000).toLocaleTimeString('it-IT');
+  if (r.op === 'F') { $('r-titolo').textContent = r.modo === 1 ? 'Chiave iPhone della custodia' : 'Firma di un aggiornamento'; $('r-dettagli').textContent = r.testo + ' · ' + $('r-dettagli').textContent; }
   mostra('s-richiesta'); stato('Richiesta in attesa di approvazione.');
   return true;
 }
@@ -77,11 +92,33 @@ async function prf(credId, sale) {
   return new Uint8Array(e.prf.results.first);
 }
 const sale_disco = c => 't500-luks-v1|' + c.dev;
+const sale_firma = c => 't500-firma-v1|' + c.dev;
+async function approvaF(r, c) {
+  const p = await prf(c.credL, sale_firma(c));
+  const kf = await hkdf(p, new Uint8Array(0), 't500-custodia-share-v1', 256);
+  const e = await S.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const tk = await S.importKey('raw', r.epk, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const z = new Uint8Array(await S.deriveBits({ name: 'ECDH', public: tk }, e.privateKey, 256));
+  const k = await S.importKey('raw', await hkdf(z, await sha256(r.M), 't500-firma-resp-v1', 256), 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv, additionalData: r.M, tagLength: 128 }, k, kf));
+  let conferma = new Uint8Array(0);
+  if (r.modo === 1) {
+    const a = await navigator.credentials.get({ publicKey: { challenge: await sha256(unisci(TE.encode('t500-kf-conferma-v1'), r.M, kf)), rpId: location.hostname, userVerification: 'required',
+      allowCredentials: [{ type: 'public-key', id: deb64u(c.credR) }] } });
+    const ad = new Uint8Array(a.response.authenticatorData), cd = new Uint8Array(a.response.clientDataJSON), sg = new Uint8Array(a.response.signature);
+    if (sg.length > 80 || ad.length > 512 || cd.length > 1024) throw new Error('asserzione fuori misura');
+    conferma = unisci(Uint8Array.of(ad.length >> 8, ad.length & 255), ad, Uint8Array.of(cd.length >> 8, cd.length & 255), cd, Uint8Array.of(sg.length), sg);
+  }
+  await pubblica(c.tas, unisci(r.nonce, new Uint8Array(await S.exportKey('raw', e.publicKey)), iv, ct, conferma));
+  p.fill(0); kf.fill(0); z.fill(0);
+}
 async function approva() {
   const c = conf(), r = attuale; if (!c || !r) return;
   $('b-approva').disabled = true;
   try {
     await autentica(r, c);                                           // di nuovo: la scadenza puo essere passata
+    if (r.op === 'F') { await approvaF(r, c); viste.add(esa(r.nonce)); attuale = null; mostra('s-attesa'); stato('Approvazione inviata al T500.'); $('b-approva').disabled = false; return; }
     if (r.op === 'L') {
       const p = await prf(c.credL, sale_disco(c));
       const ki = await hkdf(p, new Uint8Array(0), 't500-luks-share-v1', 256);
